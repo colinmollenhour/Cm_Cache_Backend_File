@@ -104,4 +104,54 @@ class FileBackendTest extends \CommonExtendedBackend
         $metadatas = $this->_instance->getMetadatas('foo');
         $this->assertGreaterThan(time() + 99999999, $metadatas['expire']);
     }
+
+    /**
+     * Concurrent saves that create the same new tag file must not drop each other's ids.
+     */
+    public function testConcurrentSavesWithNewTagsKeepAllIds()
+    {
+        if (!function_exists('pcntl_fork')) {
+            $this->markTestSkipped('pcntl extension required');
+        }
+        $this->_instance->clean('all');
+        $workers = 8;
+        $tags = 300;
+        $cacheDir = $this->_instance->getOption('cache_dir');
+        $go = $cacheDir . 'go';
+        $pids = array();
+        for ($w = 0; $w < $workers; $w++) {
+            $pid = pcntl_fork();
+            if ($pid === -1) {
+                $this->fail('fork failed');
+            }
+            if ($pid === 0) {
+                $backend = new Cm_Cache_Backend_File(array('cache_dir' => $cacheDir));
+                while (!file_exists($go)) {
+                    usleep(100);
+                }
+                for ($t = 0; $t < $tags; $t++) {
+                    $backend->save('data', "w{$w}_t{$t}", array("race_$t"));
+                }
+                // Skip PHPUnit shutdown handlers in the child
+                posix_kill(getmypid(), SIGKILL);
+            }
+            $pids[] = $pid;
+        }
+        touch($go);
+        foreach ($pids as $pid) {
+            pcntl_waitpid($pid, $status);
+        }
+        unlink($go);
+
+        $missing = 0;
+        for ($t = 0; $t < $tags; $t++) {
+            $ids = $this->_instance->getIdsMatchingTags(array("race_$t"));
+            for ($w = 0; $w < $workers; $w++) {
+                if (!in_array("w{$w}_t{$t}", $ids, true)) {
+                    $missing++;
+                }
+            }
+        }
+        $this->assertSame(0, $missing, "$missing ids missing from their tag files");
+    }
 }

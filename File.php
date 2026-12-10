@@ -1,4 +1,5 @@
 <?php
+
 /*
 ==New BSD License==
 
@@ -244,7 +245,7 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
     {
         // We use this protected method to hide the recursive stuff
         clearstatcache();
-        switch($mode) {
+        switch ($mode) {
             case Zend_Cache::CLEANING_MODE_ALL:
             case Zend_Cache::CLEANING_MODE_OLD:
                 return $this->_clean($this->_options['cache_dir'], $mode);
@@ -544,7 +545,7 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
     {
         $result = true;
         $ids = $this->_getIdsByTags($mode, $tags, true);
-        switch($mode) {
+        switch ($mode) {
             case Zend_Cache::CLEANING_MODE_NOT_MATCHING_TAG:
             case Zend_Cache::CLEANING_MODE_MATCHING_TAG:
                 $this->_updateIdsTags($ids, $tags, 'diff');
@@ -568,7 +569,7 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
     protected function _getIdsByTags($mode, $tags, $delete)
     {
         $ids = array();
-        switch($mode) {
+        switch ($mode) {
             case Zend_Cache::CLEANING_MODE_NOT_MATCHING_TAG:
                 $ids = $this->getIds();
                 if ($tags) {
@@ -658,12 +659,12 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
     {
         if (is_resource($tag)) {
             $ids = stream_get_contents($tag);
-        } elseif(file_exists($this->_tagFile($tag))) {
+        } elseif (file_exists($this->_tagFile($tag))) {
             $ids = @file_get_contents($this->_tagFile($tag));
         } else {
             $ids = false;
         }
-        if(! $ids) {
+        if (! $ids) {
             return array();
         }
         $ids = trim(substr($ids, 0, strrpos($ids, "\n")));
@@ -682,7 +683,7 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
         if (empty($ids)) {
             return $result;
         }
-        foreach($tags as $tag) {
+        foreach ($tags as $tag) {
             $file = $this->_tagFile($tag);
             if (file_exists($file)) {
                 if ($mode == 'diff' || (mt_rand(1, 100) == 1 && filesize($file) > 4096)) {

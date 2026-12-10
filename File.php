@@ -217,8 +217,9 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
         $file = $this->_file($id);
         $metadatas = $this->_getCache($file, false);
         if ($metadatas) {
-            $boolRemove   = $this->_remove($file);
+            // Update tags before removing the file so a concurrent save cannot be left out of its tags
             $boolTags     = $this->_updateIdsTags(array($id), explode(',', $metadatas['tags']), 'diff');
+            $boolRemove   = $this->_remove($file);
             return $boolRemove && $boolTags;
         }
         return false;
@@ -503,8 +504,8 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
                 }
                 if ($mode == Zend_Cache::CLEANING_MODE_OLD) {
                     if (time() > $metadatas['expire']) {
-                        $result = $this->_remove($file) && $result;
                         $result = $this->_updateIdsTags(array($id), explode(',', $metadatas['tags']), 'diff') && $result;
+                        $result = $this->_remove($file) && $result;
                     }
                     continue;
                 } else {
@@ -659,8 +660,16 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
     {
         if (is_resource($tag)) {
             $ids = stream_get_contents($tag);
-        } elseif (file_exists($this->_tagFile($tag))) {
-            $ids = @file_get_contents($this->_tagFile($tag));
+        } elseif ($fd = @fopen($this->_tagFile($tag), 'rb')) {
+            // Shared lock so we never read a tag file while it is being rewritten
+            if ($this->_options['file_locking']) {
+                flock($fd, LOCK_SH);
+            }
+            $ids = stream_get_contents($fd);
+            if ($this->_options['file_locking']) {
+                flock($fd, LOCK_UN);
+            }
+            fclose($fd);
         } else {
             $ids = false;
         }
@@ -711,7 +720,11 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
                     $result = file_put_contents($file, implode("\n", $ids)."\n", FILE_APPEND | ($this->_options['file_locking'] ? LOCK_EX : 0)) && $result;
                 }
             } elseif ($mode == 'merge') {
-                $result = $this->_filePutContents($file, implode("\n", $ids)."\n") && $result;
+                // Append (not overwrite) so concurrent saves creating the same tag file do not lose ids
+                $result = @file_put_contents($file, implode("\n", $ids)."\n", FILE_APPEND | ($this->_options['file_locking'] ? LOCK_EX : 0)) && $result;
+                if ($result && $this->_options['use_chmod']) {
+                    @chmod($file, $this->_options['file_mode']);
+                }
             }
         }
         return $result;

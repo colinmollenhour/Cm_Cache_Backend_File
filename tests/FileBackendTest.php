@@ -106,6 +106,29 @@ class FileBackendTest extends \CommonExtendedBackend
     }
 
     /**
+     * A missing tag file must not raise a warning. Error handlers registered with
+     * set_error_handler() are still invoked for @-silenced errors on PHP 8, and the
+     * Magento integration test framework escalates such warnings to test failures.
+     */
+    public function testGetIdsMatchingTagsWithMissingTagFileRaisesNoWarning()
+    {
+        $warnings = array();
+        set_error_handler(function ($errNo, $errStr) use (&$warnings) {
+            $warnings[] = $errStr;
+            return true;
+        }, E_WARNING);
+
+        try {
+            $ids = $this->_instance->getIdsMatchingTags(array('tag-without-file'));
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame(array(), $warnings);
+        $this->assertSame(array(), $ids);
+    }
+
+    /**
      * Concurrent saves that create the same new tag file must not drop each other's ids.
      */
     public function testConcurrentSavesWithNewTagsKeepAllIds()

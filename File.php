@@ -660,7 +660,7 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
     {
         if (is_resource($tag)) {
             $ids = stream_get_contents($tag);
-        } elseif ($fd = @fopen($this->_tagFile($tag), 'rb')) {
+        } elseif (is_file($file = $this->_tagFile($tag)) && ($fd = @fopen($file, 'rb'))) {
             // Shared lock so we never read a tag file while it is being rewritten
             if ($this->_options['file_locking']) {
                 flock($fd, LOCK_SH);

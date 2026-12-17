@@ -598,6 +598,7 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
             case Zend_Cache::CLEANING_MODE_MATCHING_ANY_TAG:
                 foreach ($tags as $tag) {
                     $file = $this->_tagFile($tag);
+                    clearstatcache(); // see _getTagIds()
                     if (! is_file($file) || ! ($fd = @fopen($file, 'rb+'))) {
                         continue;
                     }
@@ -658,20 +659,26 @@ class Cm_Cache_Backend_File extends Zend_Cache_Backend_File
      */
     protected function _getTagIds($tag)
     {
+        $ids = false;
         if (is_resource($tag)) {
             $ids = stream_get_contents($tag);
-        } elseif ($fd = @fopen($this->_tagFile($tag), 'rb')) {
-            // Shared lock so we never read a tag file while it is being rewritten
-            if ($this->_options['file_locking']) {
-                flock($fd, LOCK_SH);
-            }
-            $ids = stream_get_contents($fd);
-            if ($this->_options['file_locking']) {
-                flock($fd, LOCK_UN);
-            }
-            fclose($fd);
         } else {
-            $ids = false;
+            $file = $this->_tagFile($tag);
+            // A missing tag file is normal (the tag was never written, or was cleaned), so check before
+            // opening: handlers registered with set_error_handler() still receive @-silenced warnings.
+            // Clear the stat cache first, or PHP < 8.3 can report a file another process deleted as present.
+            clearstatcache();
+            if (is_file($file) && ($fd = @fopen($file, 'rb'))) {
+                // Shared lock so we never read a tag file while it is being rewritten
+                if ($this->_options['file_locking']) {
+                    flock($fd, LOCK_SH);
+                }
+                $ids = stream_get_contents($fd);
+                if ($this->_options['file_locking']) {
+                    flock($fd, LOCK_UN);
+                }
+                fclose($fd);
+            }
         }
         if (! $ids) {
             return array();
